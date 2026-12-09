@@ -1,0 +1,65 @@
+---
+description: Blooio messaging conventions — apply when writing code that sends or receives iMessage, SMS, RCS, WhatsApp, WhatsApp Business, Apple Messages for Business, Twilio, voice, RCS Business, or Find My through Blooio, or that calls api.blooio.com or mcp.blooio.com
+alwaysApply: false
+---
+
+# Blooio conventions
+
+New work targets the v4 API at `https://api.blooio.com/v4`. Guides that still show `https://api.blooio.com/v2/api` describe the previous surface. Read https://docs.blooio.com/llms.txt or the connected MCP tool schema before copying an example from an older page.
+
+Claude Code and Codex do not load this rule. The same constraints are restated in `blooio-build` and `blooio-best-practices`.
+
+## Always
+
+- Phone numbers are E.164 (`+14155551234`). Convert them yourself.
+- Start a message with `POST /v4/messages`. `to` is required. Omit `from` and `priority_id` so the API key's default priority selects the sender. `from` and `priority_id` are mutually exclusive.
+- Continue an existing thread with `POST /v4/chats/{chatId}/messages`. That call infers the sender and recipient from the chat. Supplying `from` or `to` there is rejected.
+- A successful send is queued. `status: "queued"` means accepted, and delivery arrives later as `message.delivered`, `message.failed`, or `message.read`. `protocol` starts at `pending` on Blooio iMessage lines and settles to `imessage`, `rcs`, `sms`, or terminal `unknown`.
+- Send `Idempotency-Key` on every send you might retry. The same key with the same body returns the original result. The same key with a different body returns `409`. The MCP argument is `idempotencyKey`.
+- Verify every webhook before parsing it. Header `X-Blooio-Signature` is `t=<unix seconds>,v1=<hex>`. HMAC-SHA256 over `{timestamp}.{rawBody}` with the subscription's `signing_secret`, compared in constant time. Reject deliveries older than 5 minutes. Use the raw body bytes. `signing_secret` is returned once, on `POST /v4/webhooks`.
+- A webhook receives every event. `event_types` is retired; a narrower list returns `422` `event_types_retired`. Branch on `type`. Ignore types you do not handle. New subscriptions default to payload version `2026-10-01`.
+- Branch on the stable `code`. When `error` is an object, read `error.code`. When `code` is top-level, read that. Authentication failures are often the flat shape `{ error, message, status }` where `error` is a string.
+- Conversation and number-safety rejections are terminal until the recipient replies or the protection clears. The codes are `conversation_content_restricted` (`403`), `conversation_awaiting_reply` (`429`), `conversation_streak_limit` (`429`), `conversation_inactive_paused` (`429`), `safety_new_conversations_paused` (`403`), `safety_reply_only` (`403`), and `safety_account_review` (`403`). `queue` and `slow` accept the send and leave it `queued`. Track the original message id.
+- Read line health with `GET /v4/channels/{channel}/health` before raising volume on a dedicated or inbound Blooio line. Subscribe to `safety.state_changed` and `safety.number_banned`. Shared and trial lines return `403` `health_unsupported_for_line_type`.
+- Inbound lines (`type: "inbound"` on `GET /v4/me/numbers`) reply only after that recipient, or that group, has already messaged the number. The first outbound otherwise returns `403` `inbound_only_no_prior_inbound`.
+- Attachment URLs are public `https` URLs. Blooio downloads them. A lone audio file is a voice memo and cannot carry a caption.
+- Confirm with the user before a real send, a number purchase, a call, a 10DLC or RCS submission, or removing a number. `dry_run: true` on `POST /v4/messages` validates routing and does not send. `contact_capabilities` creates a contact when the identifier is new.
+
+## Never
+
+- Never build one-way blasts, cold outreach, or notification-only flows on iMessage. Those patterns trip number protections and can get a number banned. Apple bans are generally not reversible. When someone asks for a blast, design a conversation the recipient can answer.
+- Never write an API key to a file. Keys live in a secret store or `BLOOIO_API_KEY`. The plugin MCP server signs the user in with OAuth at `https://mcp.blooio.com/v4`. An API key (`bl_…`) or Blooio app token (`blo_…`) is the fallback for a client that cannot do OAuth, sent as `Authorization: Bearer …`.
+- Never turn messaging safety limits off to make a send succeed. Limits exist because an uncapped dedicated number can be banned. Recipient opt-outs stay enforced even when an admin disables limits. Shared and inbound numbers cannot be uncapped by the customer.
+- Never retry a messaging-safety `403` or `429` on a timer. `conversation_inactive_paused` includes `Retry-After: 300` as a polling hint, and the pause still ends when the recipient replies.
+- Never use `hybrid`. Twilio-first then Blooio-after-reply routing is an `outreach_only` step on a priority (`settings.steps`). `hybrid: true` routes like an omitted `from`.
+- Never assume `@blooio/sdk` covers v4. The published `0.0.2` client exposes `messages.send({ to, text })` and a single `config.webhook` URL. v4 webhooks, chats, channels, priorities, and the rest of the catalog are HTTP calls to `/v4`, or MCP tools. Read the installed package's types before calling it. The marketing helper `chats.sendMessage({ phone, body })` is not that package.
+
+## Errors worth recognizing
+
+Message failures (`status: "failed"`, and `message.failed`) carry `{ code, message }` on Blooio lines:
+
+- `delivery_unconfirmed` — wait for a later delivered or failed event before sending again.
+- `service_unavailable` — the number was briefly unavailable. Retry after a short wait, with the same idempotency key.
+- `number_banned` — send from another number. `safety.number_banned` is how you hear about it.
+- `recipient_unreachable`, `recipient_blocked` — do not retry that address on this channel.
+- `attachment_unavailable`, `attachment_failed`, `message_too_large`, `invalid_content` — fix the content, then send with a new idempotency key.
+- `group_unavailable`, `send_failed` — inspect the group or the recipient. An unrecognized code is treated like `send_failed`.
+
+Other channels return the provider's own `code` and `message`.
+
+`format: "markdown"` is Blooio iMessage only. Other channel types return `400` `format_unsupported_for_channel_type`. Combining `format` with `attachments` returns `400` `invalid_content`. SMS fallback of a markdown send arrives as plain text.
+
+iMessage effects are text-only on Blooio. The v2 send reference documents `slam`, `loud`, `gentle`, `invisible-ink`, `echo`, `spotlight`, `balloons`, `confetti`, `love`, `lasers`, `fireworks`, `celebration`, and `none`. They are dropped when the transport is SMS or RCS, and they are not supported alongside `parts`. If a name is rejected, read the error and the current `send_message` schema.
+
+## Tools
+
+When the Blooio MCP server is connected, use it instead of guessing fields:
+
+- `me`, `list_numbers`, `list_channels` — who is signed in, and which lines this key can send from.
+- `send_message` — `POST /v4/messages`. Confirm with the user before a call that omits `dry_run`.
+- `get_channel_health` — dedicated and inbound Blooio lines.
+- `create_webhook` — save `signing_secret` from the tool result immediately. It is not shown again.
+- `list_events` — pull the same feed webhooks push, including `safety.state_changed`.
+- `contact_capabilities` — live iMessage / SMS / RCS reachability. Creating the contact is a side effect.
+
+Resources: `blooio://account/info`, `blooio://channels`, `blooio://webhooks`.

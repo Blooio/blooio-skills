@@ -1,0 +1,49 @@
+{
+  "name": "blooio",
+  "version": "0.1.0",
+  "description": "Send and receive iMessage, SMS, RCS, WhatsApp, Apple Messages for Business, Twilio SMS, and voice on Blooio. Covers RCS Business, Find My, and 10DLC, with conventions, checklists, and MCP access to the Blooio v4 API.",
+  "author": {
+    "name": "Blooio",
+    "email": "help@blooio.com"
+  },
+  "homepage": "https://docs.blooio.com",
+  "repository": "https://github.com/Blooio/blooio-skills",
+  "license": "Apache-2.0",
+  "keywords": [
+    "imessage",
+    "sms",
+    "rcs",
+    "whatsapp",
+    "apple-messages-for-business",
+    "twilio",
+    "rcs-business",
+    "voice",
+    "find-my",
+    "10dlc",
+    "messaging",
+    "blooio",
+    "webhooks",
+    "mcp"
+  ],
+  "skills": "./skills/",
+  "mcpServers": {
+    "blooio": {
+      "type": "streamable-http",
+      "url": "https://mcp.blooio.com/v4"
+    }
+  },
+  "interface": {
+    "displayName": "Blooio",
+    "shortDescription": "iMessage, SMS, RCS, WhatsApp, Apple Messages, and voice",
+    "longDescription": "Conventions, checklists, and MCP access to the Blooio v4 API. Covers iMessage, SMS, RCS, WhatsApp, WhatsApp Business, Apple Messages for Business, Twilio, voice, RCS Business, Find My, and 10DLC, plus webhook signatures, messaging safety limits, and line health.",
+    "developerName": "Blooio",
+    "category": "APIs",
+    "capabilities": ["Read", "Write"],
+    "websiteURL": "https://blooio.com",
+    "defaultPrompt": [
+      "Send my first iMessage with Blooio",
+      "Reply in Apple Messages for Business",
+      "Send a WhatsApp template with Blooio"
+    ]
+  }
+}

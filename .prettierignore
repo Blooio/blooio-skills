@@ -1,0 +1,7 @@
+*.md
+*.mdc
+skills/
+rules/
+commands/
+assets/
+package-lock.json

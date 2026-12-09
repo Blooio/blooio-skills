@@ -1,0 +1,17 @@
+{
+  "name": "blooio",
+  "owner": {
+    "name": "Blooio",
+    "email": "help@blooio.com"
+  },
+  "metadata": {
+    "description": "Blooio — rules, skills, and MCP access for iMessage, SMS, RCS, WhatsApp, Apple Messages for Business, Twilio, voice, RCS Business, Find My, and 10DLC."
+  },
+  "plugins": [
+    {
+      "name": "blooio",
+      "source": "./",
+      "description": "Send and receive iMessage, SMS, RCS, WhatsApp, Apple Messages for Business, Twilio SMS, and voice on Blooio. Covers RCS Business, Find My, and 10DLC, with conventions, checklists, and MCP access to the Blooio v4 API."
+    }
+  ]
+}
